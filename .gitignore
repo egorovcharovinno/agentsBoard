@@ -1,0 +1,19 @@
+# .NET build output
+bin/
+obj/
+.vs/
+*.user
+
+# Local SQLite database (created on first start)
+src/AgentsBoard.Api/App_Data/
+*.db
+*.db-shm
+*.db-wal
+
+# Next.js app
+web/node_modules/
+web/.next/
+web/out/
+web/next-env.d.ts
+web/*.tsbuildinfo
+web/.env*
