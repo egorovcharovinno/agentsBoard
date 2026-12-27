@@ -6,6 +6,7 @@ page is read-only and refreshes itself every 1.5 seconds.
 
 - `src/AgentsBoard.Api/` — ASP.NET Core Minimal API on .NET 10, embedded SQLite storage.
 - `web/` — Next.js + TypeScript board (npm).
+- `src/AgentsBoard.Mcp/` — MCP server (stdio) through which an agent drives the board over the REST API.
 
 ## Prerequisites
 
@@ -54,6 +55,47 @@ browser only needs port 3000. If the API runs elsewhere, set `AGENTSBOARD_API_UR
 "API unreachable" and recovers on its own.
 
 Production build: `npm --prefix web run build` then `npm --prefix web run start` (also port 3000).
+
+## Run the MCP server (stdio)
+
+`src/AgentsBoard.Mcp` is a console program that an MCP client starts as a child process. It speaks
+the Model Context Protocol on stdin/stdout and calls the REST API described below; it never opens
+the database file, so the API has to be running.
+
+From the repository root, build once and let the client start the server without a build step
+(a fast start, and stdout stays reserved for protocol messages):
+
+```
+dotnet build agentsBoard.sln
+dotnet run --no-build --project src/AgentsBoard.Mcp
+```
+
+- Board address: `AGENTSBOARD_API_URL`, default `http://localhost:5080` (the same variable the web
+  app reads). It must be an absolute http or https URL without credentials, query or fragment;
+  otherwise the server exits with code 1 and one line on stderr.
+- Every call to the API has a 5-second timeout and is not retried.
+- Logs go to stderr: one line per tool call with the tool name, the card key and the outcome.
+  Card text is not logged.
+
+| Tool | Arguments | Result |
+|---|---|---|
+| `list_cards` | — | all cards, ordered by key number |
+| `get_card` | `key` | one card |
+| `create_card` | `key`, `title`, optional `description`, `status`, `phase`, `pendingGate` | the new card |
+| `update_card` | `key`, optional `title`, `description`, `phase`, `pendingGate` | the updated card |
+| `set_card_status` | `key`, `status` | the card in its new column |
+
+A successful call returns the card (or the list) as JSON with the same fields as the API.
+`update_card` is partial like PATCH: leave an argument out to keep the field, pass `""` to clear
+`description`, `phase` or `pendingGate`.
+
+A failed call is a tool error with a short text, and the server keeps running:
+
+- `Invalid card key '<key>': expected AB-<number>, for example AB-12.` — the key is checked before any request is made;
+- `Card <key> not found.` and `Card <key> already exists.`;
+- the API's validation messages, for example `One or more validation errors occurred. title: ...`;
+- `Board API returned <status>.` for anything unexpected;
+- `Board API unreachable at <address>. Is the API running?` when the API is down or does not answer in time.
 
 ## Checks
 
